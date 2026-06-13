@@ -20,6 +20,7 @@
 #define EVALUATE_H_INCLUDED
 
 #include <string>
+#include <utility>
 
 #include "types.h"
 
@@ -48,6 +49,12 @@ Value evaluate(const NNUE::Network&           network,
                Eval::NNUE::AccumulatorStack&  accumulators,
                Eval::NNUE::AccumulatorCaches& caches,
                int                            optimism);
+
+std::pair<Value, int> evaluate_with_complexity(const NNUE::Network&           network,
+                                               const Position&                pos,
+                                               Eval::NNUE::AccumulatorStack&  accumulators,
+                                               Eval::NNUE::AccumulatorCaches& caches,
+                                               int                            optimism);
 }  // namespace Eval
 
 }  // namespace Stockfish

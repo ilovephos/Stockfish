@@ -132,6 +132,9 @@ class Position {
     void     update_slider_blockers(Color c) const;
     template<PieceType Pt>
     Bitboard attacks_by(Color c) const;
+    Bitboard attacks_by_side(Color c) const;
+    bool     square_threatened(Square s) const;
+    int      tactical_density() const;
 
     // Properties of moves
     bool  legal(Move m) const;
@@ -305,6 +308,30 @@ inline Bitboard Position::attacks_by(Color c) const {
             threats |= Attacks::attacks_bb<Pt>(pop_lsb(attackers), pieces());
         return threats;
     }
+}
+
+inline Bitboard Position::attacks_by_side(Color c) const {
+    return attacks_by<PAWN>(c) | attacks_by<KNIGHT>(c) | attacks_by<BISHOP>(c)
+         | attacks_by<ROOK>(c) | attacks_by<QUEEN>(c) | attacks_by<KING>(c);
+}
+
+inline bool Position::square_threatened(Square s) const {
+    return attackers_to_exist(s, pieces(), ~side_to_move());
+}
+
+// Counts real tactical tension: threatened pieces and checks. Returns 0 in quiet
+// positions so search heuristics only fire when something is actually hanging.
+inline int Position::tactical_density() const {
+    Color    us           = side_to_move();
+    Bitboard enemyAttacks = attacks_by_side(~us);
+    Bitboard threatened   = pieces(us) & enemyAttacks;
+    int      threatenedUs = popcount(threatened);
+
+    if (!checkers() && threatenedUs == 0)
+        return 0;
+
+    int hangingMinors = popcount(threatened & pieces(KNIGHT, BISHOP, ROOK, QUEEN));
+    return threatenedUs + hangingMinors + (checkers() ? 3 : 0);
 }
 
 inline Bitboard Position::checkers() const { return st->checkersBB; }

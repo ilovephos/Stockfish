@@ -199,15 +199,25 @@ ExtMove* MovePicker::score(const MoveList<Type>& ml) {
     Color us = pos.side_to_move();
 
     [[maybe_unused]] Bitboard threatByLesser[KING + 1];
+    [[maybe_unused]] Bitboard enemyAttacks = 0;
+    const int tacticalDensity              = pos.tactical_density();
+
+    if constexpr (Type == QUIETS || Type == CAPTURES)
+        enemyAttacks = pos.attacks_by_side(~us);
+
     if constexpr (Type == QUIETS)
     {
+        const Color them = ~us;
+
         threatByLesser[PAWN]   = 0;
-        threatByLesser[KNIGHT] = threatByLesser[BISHOP] = pos.attacks_by<PAWN>(~us);
-        threatByLesser[ROOK] =
-          pos.attacks_by<KNIGHT>(~us) | pos.attacks_by<BISHOP>(~us) | threatByLesser[KNIGHT];
-        threatByLesser[QUEEN] = pos.attacks_by<ROOK>(~us) | threatByLesser[ROOK];
+        threatByLesser[KNIGHT] = threatByLesser[BISHOP] = pos.attacks_by<PAWN>(them);
+        threatByLesser[ROOK]   = pos.attacks_by<KNIGHT>(them) | pos.attacks_by<BISHOP>(them)
+                               | threatByLesser[KNIGHT];
+        threatByLesser[QUEEN] = pos.attacks_by<ROOK>(them) | threatByLesser[ROOK];
         threatByLesser[KING]  = 0;
     }
+    else if constexpr (Type == EVASIONS)
+        enemyAttacks = pos.attacks_by_side(~us);
 
     ExtMove* it = cur;
     for (auto move : ml)
@@ -222,11 +232,20 @@ ExtMove* MovePicker::score(const MoveList<Type>& ml) {
         const Piece     capturedPiece = pos.piece_on(to);
 
         if constexpr (Type == CAPTURES)
-            m.value = (*captureHistory)[pc][to][type_of(capturedPiece)]
-                    + 7 * int(PieceValue[capturedPiece]);
+        {
+            const bool toThreatened = bool(enemyAttacks & to);
+            m.value                 = capture_history_entry(*captureHistory, pc, to,
+                                                              type_of(capturedPiece), toThreatened)
+                        + 7 * int(PieceValue[capturedPiece]);
+            if (tacticalDensity >= 5)
+                m.value += 96 * (tacticalDensity - 4);
+        }
 
         else if constexpr (Type == QUIETS)
         {
+            const bool fromThreatened = pos.square_threatened(from);
+            const bool toThreatened   = pos.square_threatened(to);
+
             // histories
             m.value = 2 * (*mainHistory)[us][m.raw()];
             m.value += 2 * sharedHistory->pawn_entry(pos)[pc][to];
@@ -239,14 +258,19 @@ ExtMove* MovePicker::score(const MoveList<Type>& ml) {
             // bonus for checks
             m.value += ((pos.check_squares(pt) & to) && pos.see_ge(m, -75)) * 16384;
 
+            if (tacticalDensity >= 4 && (pos.check_squares(pt) & to))
+                m.value += 128 * tacticalDensity;
+
             // penalty for moving to a square threatened by a lesser piece
             // or bonus for escaping an attack by a lesser piece.
-            int v = 20 * (bool(threatByLesser[pt] & from) - bool(threatByLesser[pt] & to));
+            int v = 17 * (bool(threatByLesser[pt] & from) - bool(threatByLesser[pt] & to));
             m.value += PieceValue[pt] * v;
 
-
             if (ply < LOW_PLY_HISTORY_SIZE)
-                m.value += 8 * (*lowPlyHistory)[ply][m.raw()] / (1 + ply);
+                m.value += 12
+                         * low_ply_history_entry(*lowPlyHistory, ply, m, fromThreatened,
+                                                 toThreatened)
+                         / (1 + ply);
         }
 
         else  // Type == EVASIONS

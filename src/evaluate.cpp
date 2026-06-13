@@ -36,18 +36,9 @@
 
 namespace Stockfish {
 
-// Evaluate is the evaluator for the outer world. It returns a static evaluation
-// of the position from the point of view of the side to move.
-Value Eval::evaluate(const Eval::NNUE::Network&     network,
-                     const Position&                pos,
-                     Eval::NNUE::AccumulatorStack&  accumulators,
-                     Eval::NNUE::AccumulatorCaches& caches,
-                     int                            optimism) {
+namespace {
 
-    assert(!pos.checkers());
-
-    auto [psqt, positional] = network.evaluate(pos, accumulators, caches);
-
+std::pair<Value, int> blend_eval(const Position& pos, int psqt, int positional, int optimism) {
     Value nnue = (125 * psqt + 131 * positional) / 128;
 
     // Blend optimism and eval with nnue complexity
@@ -64,7 +55,30 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
     // Guarantee evaluation does not hit the tablebase range
     v = std::clamp(v, VALUE_TB_LOSS_IN_MAX_PLY + 1, VALUE_TB_WIN_IN_MAX_PLY - 1);
 
-    return v;
+    return {v, nnueComplexity};
+}
+
+}  // namespace
+
+// Evaluate is the evaluator for the outer world. It returns a static evaluation
+// of the position from the point of view of the side to move.
+Value Eval::evaluate(const Eval::NNUE::Network&     network,
+                     const Position&                pos,
+                     Eval::NNUE::AccumulatorStack&  accumulators,
+                     Eval::NNUE::AccumulatorCaches& caches,
+                     int                            optimism) {
+    return evaluate_with_complexity(network, pos, accumulators, caches, optimism).first;
+}
+
+std::pair<Value, int> Eval::evaluate_with_complexity(const Eval::NNUE::Network&     network,
+                                                     const Position&                pos,
+                                                     Eval::NNUE::AccumulatorStack&  accumulators,
+                                                     Eval::NNUE::AccumulatorCaches& caches,
+                                                     int                            optimism) {
+    assert(!pos.checkers());
+
+    auto [psqt, positional] = network.evaluate(pos, accumulators, caches);
+    return blend_eval(pos, psqt, positional, optimism);
 }
 
 // Like evaluate(), but instead of returning a value, it returns

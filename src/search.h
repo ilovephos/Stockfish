@@ -28,6 +28,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include <cstring>
 
@@ -115,6 +116,10 @@ struct Stack {
     bool                        ttPv;
     bool                        ttHit;
     bool                        followPV;
+    bool                        threatenedFrom;
+    bool                        threatenedTo;
+    int                         nnueComplexity;
+    int                         tacticalDensity;
     int                         cutoffCnt;
     int                         reduction;
 };
@@ -372,12 +377,13 @@ class Worker {
     TimePoint elapsed_time() const;
 
     Value evaluate(const Position&);
+    std::pair<Value, int> evaluate_with_complexity(const Position&);
 
     LimitsType limits;
 
-    size_t             pvIdx, pvLast;
+    usize            pvIdx, pvLast;
     RelaxedAtomic<u64> nodes, tbHits, bestMoveChanges;
-    int                selDepth, nmpMinPly;
+    int              selDepth, nmpMinPly;
 
     Value optimism[COLOR_NB];
 
@@ -386,6 +392,7 @@ class Worker {
     RootMoves rootMoves;
     Depth     rootDepth;
     Value     rootDelta;
+    int       ttHashfull = 0;  // permille, refreshed each root iteration
 
     PVMoves lastIterationIdxPV;
 

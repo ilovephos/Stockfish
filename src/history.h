@@ -124,12 +124,47 @@ struct DynStats {
 // see https://www.chessprogramming.org/Butterfly_Boards
 using ButterflyHistory = Stats<i16, 7183, COLOR_NB, UINT_16_HISTORY_SIZE>;
 
-// LowPlyHistory is addressed by ply and move's from and to squares, used
-// to improve move ordering near the root
-using LowPlyHistory = Stats<i16, 7183, LOW_PLY_HISTORY_SIZE, UINT_16_HISTORY_SIZE>;
+inline int threat_history_index(bool threatened) { return threatened ? 1 : 0; }
 
-// CapturePieceToHistory is addressed by a move's [piece][to][captured piece type]
-using CapturePieceToHistory = Stats<i16, 10692, PIECE_NB, SQUARE_NB, PIECE_TYPE_NB>;
+// Threat-indexed low ply history: [ply][from][from_threatened][to][to_threatened]
+using LowPlyHistory = Stats<i16, 7183, LOW_PLY_HISTORY_SIZE, SQUARE_NB, 2, SQUARE_NB, 2>;
+
+template<typename H>
+inline auto& low_ply_history_entry(H& hist,
+                                   int    ply,
+                                   Move   m,
+                                   bool   fromThreatened,
+                                   bool   toThreatened) {
+    return hist[ply][m.from_sq()][threat_history_index(fromThreatened)][m.to_sq()]
+      [threat_history_index(toThreatened)];
+}
+
+template<typename H>
+inline const auto& low_ply_history_entry(const H& hist,
+                                          int    ply,
+                                          Move   m,
+                                          bool   fromThreatened,
+                                          bool   toThreatened) {
+    return hist[ply][m.from_sq()][threat_history_index(fromThreatened)][m.to_sq()]
+      [threat_history_index(toThreatened)];
+}
+
+// Threat-indexed capture history: [piece][to][captured][to_threatened]
+using CapturePieceToHistory = Stats<i16, 10692, PIECE_NB, SQUARE_NB, PIECE_TYPE_NB, 2>;
+
+template<typename H>
+inline auto& capture_history_entry(H& hist, Piece pc, Square to, PieceType captured, bool toThreatened) {
+    return hist[pc][to][captured][threat_history_index(toThreatened)];
+}
+
+template<typename H>
+inline const auto& capture_history_entry(const H& hist,
+                                         Piece      pc,
+                                         Square     to,
+                                         PieceType  captured,
+                                         bool       toThreatened) {
+    return hist[pc][to][captured][threat_history_index(toThreatened)];
+}
 
 // PieceToHistory is like ButterflyHistory but is addressed by a move's [piece][to]
 using PieceToHistory = Stats<i16, 30000, PIECE_NB, SQUARE_NB>;
