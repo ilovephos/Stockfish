@@ -1282,6 +1282,10 @@ moves_loop:  // When in check, search starts here
         r -= moveCount * 62;
         r -= std::abs(correctionValue) / 26131;
 
+        // Murky-window quiet LMR
+        if (!capture && !givesCheck && !PvNode)
+            r += 550 * std::clamp(int(alpha - ss->staticEval), -65, 91) / 128;
+
         // Increase reduction for cut nodes
         if (cutNode)
             r += 3995 + 1059 * !ttData.move;
